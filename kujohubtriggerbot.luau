@@ -1,18 +1,19 @@
-local CONFIG_FILE = "TBUI_Config.json"
 local AUTO_EXECUTE_URL = "https://github.com/KJJJpypr/kujohubtriggerbot/blob/main/kujohubtriggerbot.luau"
 local LOCAL_AUTO_EXECUTE_FILE = "kujohubtriggerbot.luau"
 local PANEL_WIDTH, PANEL_HEIGHT = 292, 536
 local GUI_DISPLAY_ORDER = 2147483647
 
+local DEBUG = true
+
 local Settings = {
-    Enabled = false,
-    RightClickOnly = false,
-    AutoExecute = false,
-    SilentExecute = false,
+    Enabled = true,
+    RightClickOnly = true,
+    AutoExecute = true,
+    SilentExecute = true,
     Head = true,
-    Torso = true,
+    Torso = false,
     Legs = false,
-    ReactionDelay = 0.10,
+    ReactionDelay = 0.01,
     ReleaseDelay = 0.10,
     MenuKey = "RightControl",
     ActivationKey = "MouseButton2"
@@ -42,6 +43,12 @@ local GuiService = game:GetService("GuiService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local Camera = workspace.CurrentCamera
+
+local function Log(...)
+    if DEBUG then
+        print("[TB]", ...)
+    end
+end
 
 local GuiParent = PlayerGui
 pcall(function()
@@ -96,9 +103,7 @@ local function Tween(object, duration, properties, easingStyle, easingDirection)
 end
 
 local function IsValidInputName(name)
-    if type(name) ~= "string" then
-        return false
-    end
+    if type(name) ~= "string" then return false end
 
     if name == "MouseButton1" or name == "MouseButton2" or name == "MouseButton3" then
         return true
@@ -113,23 +118,13 @@ end
 
 local function InputToName(input)
     if input.UserInputType == Enum.UserInputType.Keyboard then
-        if input.KeyCode == Enum.KeyCode.Unknown then
-            return nil
-        end
+        if input.KeyCode == Enum.KeyCode.Unknown then return nil end
         return input.KeyCode.Name
     end
 
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        return "MouseButton1"
-    end
-
-    if input.UserInputType == Enum.UserInputType.MouseButton2 then
-        return "MouseButton2"
-    end
-
-    if input.UserInputType == Enum.UserInputType.MouseButton3 then
-        return "MouseButton3"
-    end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then return "MouseButton1" end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then return "MouseButton2" end
+    if input.UserInputType == Enum.UserInputType.MouseButton3 then return "MouseButton3" end
 
     return nil
 end
@@ -161,14 +156,10 @@ local function PrettyInputName(name)
 end
 
 local function NormalizeAutoExecuteUrl(url)
-    if type(url) ~= "string" then
-        return nil
-    end
+    if type(url) ~= "string" then return nil end
 
     url = url:gsub("^%s+", ""):gsub("%s+$", "")
-    if url == "" then
-        return nil
-    end
+    if url == "" then return nil end
 
     local owner, repo, ref, path = url:match("^https://github%.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$")
     if owner and repo and ref and path then
@@ -184,142 +175,6 @@ local function NormalizeAutoExecuteUrl(url)
     return url
 end
 
-local function LoadConfig()
-    if type(readfile) ~= "function" then
-        return false
-    end
-
-    local fileContents
-    local readOk = pcall(function()
-        fileContents = readfile(CONFIG_FILE)
-    end)
-
-    if not readOk or type(fileContents) ~= "string" or fileContents == "" then
-        return false
-    end
-
-    local decodeOk, data = pcall(function()
-        return HttpService:JSONDecode(fileContents)
-    end)
-
-    if not decodeOk or type(data) ~= "table" then
-        return false
-    end
-
-    local booleanKeys = {
-        "Enabled",
-        "RightClickOnly",
-        "AutoExecute",
-        "SilentExecute",
-        "Head",
-        "Torso",
-        "Legs"
-    }
-
-    for _, key in ipairs(booleanKeys) do
-        if type(data[key]) == "boolean" then
-            Settings[key] = data[key]
-        end
-    end
-
-    if type(data.ReactionDelay) == "number" then
-        Settings.ReactionDelay = math.clamp(data.ReactionDelay, 0, 1)
-    end
-
-    if type(data.ReleaseDelay) == "number" then
-        Settings.ReleaseDelay = math.clamp(data.ReleaseDelay, 0, 1)
-    end
-
-    if IsValidInputName(data.MenuKey) then
-        Settings.MenuKey = data.MenuKey
-    end
-
-    if IsValidInputName(data.ActivationKey) then
-        Settings.ActivationKey = data.ActivationKey
-    end
-
-    return true
-end
-
-local SaveStatusButton = nil
-local SaveStatusToken = 0
-local SaveStatusActive = false
-
-local function ShowSaveStatus(text, success)
-    if not SaveStatusButton or not SaveStatusButton.Parent then
-        return
-    end
-
-    SaveStatusToken += 1
-    local token = SaveStatusToken
-    SaveStatusActive = true
-
-    SaveStatusButton.Text = text
-    SaveStatusButton.TextColor3 = C.White
-    Tween(SaveStatusButton, 0.12, {
-        BackgroundColor3 = success and C.Green or C.Red,
-        BackgroundTransparency = 0
-    })
-
-    task.delay(1.25, function()
-        if token ~= SaveStatusToken then
-            return
-        end
-
-        SaveStatusButton.Text = "Save Config"
-        SaveStatusActive = false
-        Tween(SaveStatusButton, 0.12, {
-            BackgroundColor3 = C.Panel2,
-            BackgroundTransparency = 0.08
-        })
-    end)
-end
-
-local function SaveConfig()
-    if type(writefile) ~= "function" then
-        warn("TB: writefile is not available.")
-        ShowSaveStatus("Save Failed", false)
-        return false
-    end
-
-    local data = {
-        Enabled = Settings.Enabled,
-        RightClickOnly = Settings.RightClickOnly,
-        AutoExecute = Settings.AutoExecute,
-        SilentExecute = Settings.SilentExecute,
-        Head = Settings.Head,
-        Torso = Settings.Torso,
-        Legs = Settings.Legs,
-        ReactionDelay = Settings.ReactionDelay,
-        ReleaseDelay = Settings.ReleaseDelay,
-        MenuKey = Settings.MenuKey,
-        ActivationKey = Settings.ActivationKey
-    }
-
-    local encodeOk, encoded = pcall(function()
-        return HttpService:JSONEncode(data)
-    end)
-
-    if not encodeOk then
-        warn("TB: failed to encode config:", encoded)
-        ShowSaveStatus("Save Failed", false)
-        return false
-    end
-
-    local writeOk, writeError = pcall(function()
-        writefile(CONFIG_FILE, encoded)
-    end)
-
-    if not writeOk then
-        warn("TB: failed to save config:", writeError)
-        ShowSaveStatus("Save Failed", false)
-        return false
-    end
-
-    ShowSaveStatus("Saved", true)
-    return true
-end
-
 local function GetQueueOnTeleport()
     local queueFunction = queue_on_teleport or queueonteleport
 
@@ -331,9 +186,7 @@ local function GetQueueOnTeleport()
 end
 
 local function QueueAutoExecute()
-    if not Settings.AutoExecute then
-        return false
-    end
+    if not Settings.AutoExecute then return false end
 
     local rawUrl = NormalizeAutoExecuteUrl(AUTO_EXECUTE_URL)
     if not rawUrl then
@@ -347,52 +200,42 @@ local function QueueAutoExecute()
         return false
     end
 
-    if type(readfile) ~= "function" then
-        warn("TB: readfile is unavailable; Auto Execute cannot verify the config.")
-        return false
-    end
-
     local queuedCode = string.format([[local HttpService = game:GetService("HttpService")
-local configOk, config = pcall(function()
-    return HttpService:JSONDecode(readfile(%q))
+
+local source = nil
+local requestOk, remoteSource = pcall(function()
+    return game:HttpGet(%q)
 end)
 
-if configOk and type(config) == "table" and config.AutoExecute then
-    local source = nil
-    local requestOk, remoteSource = pcall(function()
-        return game:HttpGet(%q)
+if requestOk and type(remoteSource) == "string" and remoteSource ~= "" then
+    source = remoteSource
+elseif type(readfile) == "function" then
+    local localOk, localSource = pcall(function()
+        return readfile(%q)
     end)
-
-    if requestOk and type(remoteSource) == "string" and remoteSource ~= "" then
-        source = remoteSource
-    elseif type(readfile) == "function" then
-        local localOk, localSource = pcall(function()
-            return readfile(%q)
-        end)
-        if localOk and type(localSource) == "string" and localSource ~= "" then
-            source = localSource
-        end
+    if localOk and type(localSource) == "string" and localSource ~= "" then
+        source = localSource
     end
+end
 
-    if type(source) ~= "string" or source == "" then
-        warn("TB: Auto Execute failed. The GitHub repository is private or unreachable, and the local script file was not found.")
-        return
-    end
+if type(source) ~= "string" or source == "" then
+    warn("TB: Auto Execute failed. The GitHub repository is private or unreachable, and the local script file was not found.")
+    return
+end
 
-    local compileOk, fn = pcall(function()
-        return loadstring(source)
-    end)
+local compileOk, fn = pcall(function()
+    return loadstring(source)
+end)
 
-    if not compileOk or type(fn) ~= "function" then
-        warn("TB: Auto Execute failed to compile the script.", fn)
-        return
-    end
+if not compileOk or type(fn) ~= "function" then
+    warn("TB: Auto Execute failed to compile the script.", fn)
+    return
+end
 
-    local runOk, runError = pcall(fn)
-    if not runOk then
-        warn("TB: Auto Execute runtime error:", runError)
-    end
-end]], CONFIG_FILE, rawUrl, LOCAL_AUTO_EXECUTE_FILE)
+local runOk, runError = pcall(fn)
+if not runOk then
+    warn("TB: Auto Execute runtime error:", runError)
+end]], rawUrl, LOCAL_AUTO_EXECUTE_FILE)
 
     local queueOk, queueError = pcall(function()
         queueFunction(queuedCode)
@@ -406,7 +249,185 @@ end]], CONFIG_FILE, rawUrl, LOCAL_AUTO_EXECUTE_FILE)
     return true
 end
 
-LoadConfig()
+-- =========================================================================
+-- ゲーム内部APIの自動検出
+-- =========================================================================
+
+local InternalShooter = nil
+
+local function TryBindInternalShooter()
+    if InternalShooter then return InternalShooter end
+
+    local candidates = {}
+
+    local function TryAdd(obj)
+        if type(obj) == "table" and type(obj.Input) == "function" then
+            table.insert(candidates, obj)
+        end
+    end
+
+    pcall(function()
+        for _, name in ipairs({ "Inner", "PlayerContext", "Context", "Fighter" }) do
+            local child = LocalPlayer:FindFirstChild(name)
+            if child then
+                TryAdd(child)
+                local sub = child:FindFirstChild("FighterState")
+                if sub then TryAdd(sub) end
+            end
+            local attr = LocalPlayer:GetAttribute(name)
+            if type(attr) == "table" then
+                TryAdd(attr)
+            end
+        end
+    end)
+
+    pcall(function()
+        if type(getgenv) == "function" then
+            local g = getgenv()
+            if type(g) == "table" then
+                for _, key in ipairs({ "FighterState", "PlayerContext", "Inner" }) do
+                    if g[key] then TryAdd(g[key]) end
+                end
+            end
+        end
+        if type(shared) == "table" then
+            for _, key in ipairs({ "FighterState", "PlayerContext", "Inner" }) do
+                if shared[key] then TryAdd(shared[key]) end
+            end
+        end
+    end)
+
+    pcall(function()
+        for _, desc in ipairs(LocalPlayer.PlayerScripts:GetDescendants()) do
+            if desc:IsA("ModuleScript") then
+                local ok, mod = pcall(require, desc)
+                if ok and type(mod) == "table" then
+                    if type(mod.Input) == "function" then
+                        TryAdd(mod)
+                    end
+                    for _, v in pairs(mod) do
+                        if type(v) == "table" and type(v.Input) == "function" then
+                            TryAdd(v)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    if #candidates > 0 then
+        InternalShooter = candidates[1]
+        Log("internal shooter bound:", tostring(InternalShooter))
+    end
+
+    return InternalShooter
+end
+
+TryBindInternalShooter()
+
+-- =========================================================================
+-- 射撃メカニズム
+-- =========================================================================
+
+local ShootingMode = nil
+local PendingSynthetic = false
+
+local function GetViewportCenter()
+    Camera = workspace.CurrentCamera
+    if not Camera then return 0, 0 end
+    local vp = Camera.ViewportSize
+    return vp.X * 0.5, vp.Y * 0.5
+end
+
+local function ShootInternal(isDown)
+    if not InternalShooter then return false end
+
+    local action = isDown and "StartShooting" or "StopShooting"
+    local ok, err = pcall(function()
+        InternalShooter:Input(action)
+    end)
+
+    if not ok then
+        Log("internal shoot error:", err)
+    end
+
+    return ok
+end
+
+local function ShootVirtual(isDown)
+    local x, y = GetViewportCenter()
+
+    PendingSynthetic = true
+    local ok = pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, isDown, false, 0)
+    end)
+    PendingSynthetic = false
+
+    if ok then
+        return true
+    end
+
+    PendingSynthetic = true
+    ok = pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(x, y, 1, isDown, false, 0)
+    end)
+    PendingSynthetic = false
+
+    return ok
+end
+
+local function ShootExecutor(isDown)
+    if isDown then
+        if type(mouse1click) == "function" then
+            return pcall(mouse1click)
+        end
+        if type(keypress) == "function" then
+            return pcall(keypress, 0x01)
+        end
+    else
+        if type(mouse1release) == "function" then
+            return pcall(mouse1release)
+        end
+        if type(keyrelease) == "function" then
+            return pcall(keyrelease, 0x01)
+        end
+    end
+    return false
+end
+
+local function SendShoot(isDown)
+    if ShootingMode == "internal" then
+        if ShootInternal(isDown) then return true end
+        ShootingMode = nil
+    elseif ShootingMode == "virtual" then
+        if ShootVirtual(isDown) then return true end
+    elseif ShootingMode == "executor" then
+        if ShootExecutor(isDown) then return true end
+    end
+
+    if ShootInternal(isDown) then
+        ShootingMode = "internal"
+        Log("shooting mode: internal")
+        return true
+    end
+    if ShootVirtual(isDown) then
+        ShootingMode = "virtual"
+        Log("shooting mode: virtual (VirtualInputManager, left click)")
+        return true
+    end
+    if ShootExecutor(isDown) then
+        ShootingMode = "executor"
+        Log("shooting mode: executor")
+        return true
+    end
+
+    warn("TB: all shooting methods failed.")
+    return false
+end
+
+-- =========================================================================
+-- GUI
+-- =========================================================================
 
 local ScreenGui = Create("ScreenGui", {
     Name = "TB",
@@ -575,18 +596,13 @@ local function CreateToggle(label, y, settingKey)
             Tween(EnabledDot, 0.18, {
                 BackgroundColor3 = Settings.Enabled and C.Green or C.DarkGray
             })
+            if Settings.Enabled then
+                Log("Enabled ON. ShootingMode =", tostring(ShootingMode))
+            end
         end
 
-        if settingKey == "AutoExecute" then
-            local saved = SaveConfig()
-            if Settings.AutoExecute and saved then
-                local queued = QueueAutoExecute()
-                if queued then
-                    ShowSaveStatus("Queued", true)
-                end
-            end
-        elseif settingKey == "SilentExecute" then
-            SaveConfig()
+        if settingKey == "AutoExecute" and Settings.AutoExecute then
+            QueueAutoExecute()
         end
     end)
 
@@ -600,9 +616,7 @@ CreateToggle("Auto Execute", 90, "AutoExecute")
 CreateToggle("Silent Execute", 135, "SilentExecute")
 
 local function CancelKeyCapture()
-    if not ActiveCapture then
-        return
-    end
+    if not ActiveCapture then return end
 
     local capture = ActiveCapture
     ActiveCapture = nil
@@ -615,14 +629,13 @@ local function CancelKeyCapture()
 end
 
 local function CompleteKeyCapture(input)
-    if not ActiveCapture then
-        return false
-    end
+    if not ActiveCapture then return false end
 
     local capture = ActiveCapture
     local name = InputToName(input)
 
     if not name then
+        CancelKeyCapture()
         return true
     end
 
@@ -642,7 +655,6 @@ local function CompleteKeyCapture(input)
     capture.button.TextColor3 = C.White
     capture.button.BackgroundColor3 = C.Panel
 
-    SaveConfig()
     return true
 end
 
@@ -724,9 +736,7 @@ local function CreateKeybind(label, y, settingKey)
     KeyBinders[settingKey] = {
         Button = button,
         Refresh = function()
-            if ActiveCapture and ActiveCapture.button == button then
-                return
-            end
+            if ActiveCapture and ActiveCapture.button == button then return end
             button.Text = PrettyInputName(Settings[settingKey])
             button.TextColor3 = C.White
             button.BackgroundColor3 = C.Panel
@@ -814,15 +824,11 @@ local function CreateTargetToggle(label, x, settingKey)
     end
 
     button.MouseEnter:Connect(function()
-        Tween(button, 0.1, {
-            BackgroundTransparency = 0
-        })
+        Tween(button, 0.1, { BackgroundTransparency = 0 })
     end)
 
     button.MouseLeave:Connect(function()
-        Tween(button, 0.1, {
-            BackgroundTransparency = 0.1
-        })
+        Tween(button, 0.1, { BackgroundTransparency = 0.1 })
     end)
 
     button.MouseButton1Click:Connect(function()
@@ -906,28 +912,19 @@ local function CreateSlider(label, y, settingKey)
         valueLabel.Text = string.format("%.2f s", value)
 
         local duration = animate and 0.05 or 0
-        Tween(fill, duration, {
-            Size = UDim2.new(value, 0, 1, 0)
-        })
-        Tween(knob, duration, {
-            Position = UDim2.new(value, 0, 0.5, 0)
-        })
+        Tween(fill, duration, { Size = UDim2.new(value, 0, 1, 0) })
+        Tween(knob, duration, { Position = UDim2.new(value, 0, 0.5, 0) })
     end
 
     local function SetFromInput(input)
         local width = bar.AbsoluteSize.X
-        if width <= 0 then
-            return
-        end
-
+        if width <= 0 then return end
         local value = (input.Position.X - bar.AbsolutePosition.X) / width
         SetValue(value, true)
     end
 
     local function BeginDrag(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-            return
-        end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
         dragging = true
         SetFromInput(input)
     end
@@ -936,10 +933,7 @@ local function CreateSlider(label, y, settingKey)
     knob.InputBegan:Connect(BeginDrag)
 
     UserInputService.InputChanged:Connect(function(input)
-        if not dragging then
-            return
-        end
-
+        if not dragging then return end
         if input.UserInputType == Enum.UserInputType.MouseMovement then
             SetFromInput(input)
         end
@@ -947,9 +941,6 @@ local function CreateSlider(label, y, settingKey)
 
     UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if dragging then
-                SaveConfig()
-            end
             dragging = false
         end
     end)
@@ -964,50 +955,9 @@ end
 CreateSlider("Reaction", 331, "ReactionDelay")
 CreateSlider("Release", 380, "ReleaseDelay")
 
-local SaveContainer = Create("Frame", {
-    Size = UDim2.new(1, 0, 0, 38),
-    Position = UDim2.fromOffset(0, 433),
-    BackgroundTransparency = 1,
-    ZIndex = 3
-}, Content)
-
-SaveStatusButton = Create("TextButton", {
-    Size = UDim2.new(1, 0, 1, 0),
-    Position = UDim2.fromOffset(0, 0),
-    BackgroundColor3 = C.Panel2,
-    BackgroundTransparency = 0.08,
-    BorderSizePixel = 0,
-    Text = "Save Config",
-    TextColor3 = C.White,
-    TextSize = 10,
-    Font = Enum.Font.GothamMedium,
-    AutoButtonColor = false,
-    ZIndex = 4
-}, SaveContainer)
-AddCorner(SaveStatusButton, 7)
-AddStroke(SaveStatusButton, 0.55)
-
-SaveStatusButton.MouseEnter:Connect(function()
-    if SaveStatusActive then
-        return
-    end
-    Tween(SaveStatusButton, 0.1, {
-        BackgroundTransparency = 0
-    })
-end)
-
-SaveStatusButton.MouseLeave:Connect(function()
-    if SaveStatusActive then
-        return
-    end
-    Tween(SaveStatusButton, 0.1, {
-        BackgroundTransparency = 0.08
-    })
-end)
-
-SaveStatusButton.MouseButton1Click:Connect(function()
-    SaveConfig()
-end)
+-- =========================================================================
+-- 射撃状態管理
+-- =========================================================================
 
 local MouseButtonPressed = false
 local ManualMouseButtonDown = false
@@ -1025,9 +975,7 @@ local function IsMouseOverGui(input)
         objects = GuiService:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
     end)
 
-    if not ok or type(objects) ~= "table" then
-        return false
-    end
+    if not ok or type(objects) ~= "table" then return false end
 
     for _, guiObject in ipairs(objects) do
         if guiObject and guiObject:IsDescendantOf(ScreenGui) then
@@ -1038,71 +986,37 @@ local function IsMouseOverGui(input)
     return false
 end
 
-local function SendMouseButton(isDown)
-    if isDown then
-        SyntheticMouseButtonDown = true
-    end
-
-    local ok, err = pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, isDown, game, 0)
-    end)
-
-    if not ok then
-        if isDown then
-            SyntheticMouseButtonDown = false
-        end
-
-        warn("TB mouse button failed:", err)
-        return false
-    end
-
-    if not isDown then
-        SyntheticMouseButtonDown = false
-    end
-
-    return true
-end
-
 local function PressMouseButton()
-    if MouseButtonPressed then
-        return true
-    end
-
-    if SendMouseButton(true) then
+    if MouseButtonPressed then return true end
+    SyntheticMouseButtonDown = true
+    if SendShoot(true) then
         MouseButtonPressed = true
         return true
     end
-
+    SyntheticMouseButtonDown = false
     return false
 end
 
 local function ReleaseMouseButton()
-    if not MouseButtonPressed then
-        return
-    end
-
-    -- Never release the triggerbot click while the real mouse button
-    -- is being held by the user.
-    if ManualMouseButtonDown then
-        return
-    end
-
-    SendMouseButton(false)
+    if not MouseButtonPressed then return end
+    SendShoot(false)
     MouseButtonPressed = false
+    SyntheticMouseButtonDown = false
 end
+
+-- =========================================================================
+-- ターゲット検出
+-- =========================================================================
 
 local RaycastParamsObject = RaycastParams.new()
 RaycastParamsObject.FilterType = Enum.RaycastFilterType.Exclude
 RaycastParamsObject.IgnoreWater = true
 
-local function GetViewportCenter()
+local function GetViewportCenter2()
     Camera = workspace.CurrentCamera
-    if not Camera then
-        return nil, nil
-    end
-
-    local viewportSize = Camera.ViewportSize
-    return viewportSize.X * 0.5, viewportSize.Y * 0.5
+    if not Camera then return nil, nil end
+    local vp = Camera.ViewportSize
+    return vp.X * 0.5, vp.Y * 0.5
 end
 
 local function GetSelectedParts(character)
@@ -1111,10 +1025,7 @@ local function GetSelectedParts(character)
     local function AddPart(name, groupName)
         local part = character:FindFirstChild(name)
         if part and part:IsA("BasePart") then
-            table.insert(parts, {
-                Part = part,
-                Name = groupName
-            })
+            table.insert(parts, { Part = part, Name = groupName })
         end
     end
 
@@ -1144,31 +1055,20 @@ local function GetSelectedParts(character)
 end
 
 local function PartToGroup(part)
-    if not part then
-        return nil
-    end
-
+    if not part then return nil end
     local name = part.Name
 
-    if name == "Head" then
-        return "Head"
-    end
+    if name == "Head" then return "Head" end
 
-    if name == "UpperTorso"
-        or name == "LowerTorso"
-        or name == "Torso"
-        or name == "HumanoidRootPart" then
+    if name == "UpperTorso" or name == "LowerTorso"
+        or name == "Torso" or name == "HumanoidRootPart" then
         return "Torso"
     end
 
-    if name == "LeftUpperLeg"
-        or name == "RightUpperLeg"
-        or name == "LeftLowerLeg"
-        or name == "RightLowerLeg"
-        or name == "LeftFoot"
-        or name == "RightFoot"
-        or name == "Left Leg"
-        or name == "Right Leg" then
+    if name == "LeftUpperLeg" or name == "RightUpperLeg"
+        or name == "LeftLowerLeg" or name == "RightLowerLeg"
+        or name == "LeftFoot" or name == "RightFoot"
+        or name == "Left Leg" or name == "Right Leg" then
         return "Legs"
     end
 
@@ -1176,30 +1076,22 @@ local function PartToGroup(part)
 end
 
 local function IsGroupEnabled(groupName)
-    if groupName == "Head" then
-        return Settings.Head
-    end
-    if groupName == "Torso" then
-        return Settings.Torso
-    end
-    if groupName == "Legs" then
-        return Settings.Legs
-    end
+    if groupName == "Head" then return Settings.Head end
+    if groupName == "Torso" then return Settings.Torso end
+    if groupName == "Legs" then return Settings.Legs end
     return false
 end
 
 local function IsPartUnderCursor(part)
-    local centerX, centerY = GetViewportCenter()
+    local centerX, centerY = GetViewportCenter2()
     if not centerX or not part or not part:IsA("BasePart") or not part.Parent then
         return false
     end
 
     local halfSize = part.Size * 0.5
-    local minX = math.huge
-    local minY = math.huge
-    local maxX = -math.huge
-    local maxY = -math.huge
-    local anyVisibleCorner = false
+    local minX, minY = math.huge, math.huge
+    local maxX, maxY = -math.huge, -math.huge
+    local anyVisible = false
 
     for sx = -1, 1, 2 do
         for sy = -1, 1, 2 do
@@ -1210,80 +1102,60 @@ local function IsPartUnderCursor(part)
                     halfSize.Z * sz
                 ))
 
-                local screenPoint = Camera:WorldToViewportPoint(worldCorner)
-                if screenPoint.Z > 0 then
-                    anyVisibleCorner = true
-                    minX = math.min(minX, screenPoint.X)
-                    minY = math.min(minY, screenPoint.Y)
-                    maxX = math.max(maxX, screenPoint.X)
-                    maxY = math.max(maxY, screenPoint.Y)
+                local sp = Camera:WorldToViewportPoint(worldCorner)
+                if sp.Z > 0 then
+                    anyVisible = true
+                    minX = math.min(minX, sp.X)
+                    minY = math.min(minY, sp.Y)
+                    maxX = math.max(maxX, sp.X)
+                    maxY = math.max(maxY, sp.Y)
                 end
             end
         end
     end
 
-    if not anyVisibleCorner then
-        return false
-    end
+    if not anyVisible then return false end
 
-    return centerX >= minX
-        and centerX <= maxX
-        and centerY >= minY
-        and centerY <= maxY
+    return centerX >= minX and centerX <= maxX
+        and centerY >= minY and centerY <= maxY
 end
 
 local function GetCenterRaycast()
-    local centerX, centerY = GetViewportCenter()
-    if not centerX then
-        return nil
-    end
+    local centerX, centerY = GetViewportCenter2()
+    if not centerX then return nil end
 
     local ray = Camera:ViewportPointToRay(centerX, centerY)
     RaycastParamsObject.FilterDescendantsInstances = { LocalPlayer.Character }
 
-    return workspace:Raycast(
-        ray.Origin,
-        ray.Direction * 10000,
-        RaycastParamsObject
-    )
+    return workspace:Raycast(ray.Origin, ray.Direction * 10000, RaycastParamsObject)
 end
 
 local function HasLineOfSight(character, part)
-    if not character or not part or not part.Parent then
-        return false
-    end
+    if not character or not part or not part.Parent then return false end
 
-    local cameraPosition = Camera.CFrame.Position
-    local direction = part.Position - cameraPosition
-
-    if direction.Magnitude <= 0.001 then
-        return true
-    end
+    local camPos = Camera.CFrame.Position
+    local dir = part.Position - camPos
+    if dir.Magnitude <= 0.001 then return true end
 
     RaycastParamsObject.FilterDescendantsInstances = { LocalPlayer.Character }
-    local hit = workspace:Raycast(cameraPosition, direction, RaycastParamsObject)
+    local hit = workspace:Raycast(camPos, dir, RaycastParamsObject)
 
-    if not hit then
-        return true
-    end
-
+    if not hit then return true end
     return hit.Instance:IsDescendantOf(character)
 end
 
-local function BuildTarget(player, character, part, partGroup)
+local function BuildTarget(player, character, part, group)
     return {
         Player = player,
         Character = character,
         Part = part,
-        PartName = partGroup
+        PartName = group
     }
 end
 
 local function FindTarget()
     Camera = workspace.CurrentCamera
-    if not Camera then
-        return nil
-    end
+    if not Camera then return nil end
 
     local centerHit = GetCenterRaycast()
 
@@ -1297,7 +1169,6 @@ local function FindTarget()
 
                 if humanoid and humanoid.Health > 0 and hitPart:IsDescendantOf(character) then
                     local directGroup = PartToGroup(hitPart)
-
                     if directGroup and IsGroupEnabled(directGroup) then
                         return BuildTarget(player, character, hitPart, directGroup)
                     end
@@ -1308,7 +1179,6 @@ local function FindTarget()
                             return BuildTarget(player, character, part, entry.Name)
                         end
                     end
-
                     return nil
                 end
             end
@@ -1324,7 +1194,6 @@ local function FindTarget()
         if player ~= LocalPlayer and player.Character then
             local character = player.Character
             local humanoid = character:FindFirstChildOfClass("Humanoid")
-
             if humanoid and humanoid.Health > 0 then
                 for _, entry in ipairs(GetSelectedParts(character)) do
                     local part = entry.Part
@@ -1339,83 +1208,36 @@ local function FindTarget()
     return nil
 end
 
-local PendingShotToken = 0
-local ReleaseToken = 0
+-- =========================================================================
+-- 更新ロジック
+-- =========================================================================
+
+local ReactionElapsed = nil
+local ReleaseRemaining = 0
 local LastTargetPlayer = nil
+local PressStartTime = -1
+local PRESS_DURATION = 0.03
 
-local function CancelPendingShot()
-    PendingShotToken += 1
-end
+local DebugTick = 0
+local DebugLastTargetName = nil
 
-local function CancelRelease()
-    ReleaseToken += 1
-end
-
-local function ScheduleRelease()
-    if not MouseButtonPressed or ManualMouseButtonDown then
-        return
-    end
-
-    ReleaseToken += 1
-    local token = ReleaseToken
-    local delayTime = Settings.ReleaseDelay
-
-    task.spawn(function()
-        local startedAt = os.clock()
-
-        while true do
-            if token ~= ReleaseToken then
-                return
-            end
-
-            if not Settings.Enabled then
-                ReleaseMouseButton()
-                return
-            end
-
-            if Settings.RightClickOnly and not ActivationHeld then
-                ReleaseMouseButton()
-                return
-            end
-
-            if FindTarget() then
-                return
-            end
-
-            if os.clock() - startedAt >= delayTime then
-                break
-            end
-
-            RunService.Heartbeat:Wait()
-        end
-
-        if token ~= ReleaseToken then
-            return
-        end
-
-        if not FindTarget() then
-            ReleaseMouseButton()
-        end
-    end)
-end
-
-local function UpdateTriggerbot()
+local function UpdateTriggerbot(deltaTime)
     if not Settings.Enabled then
-        CancelPendingShot()
-        CancelRelease()
-        if not ManualMouseButtonDown then
-            ReleaseMouseButton()
-        end
+        ReactionElapsed = nil
+        if MouseButtonPressed then ReleaseMouseButton() end
         LastTargetPlayer = nil
         return
     end
 
     if Settings.RightClickOnly and not ActivationHeld then
-        CancelPendingShot()
-        CancelRelease()
-        if not ManualMouseButtonDown then
-            ReleaseMouseButton()
-        end
+        ReactionElapsed = nil
+        if MouseButtonPressed then ReleaseMouseButton() end
+        LastTargetPlayer = nil
+        return
+    end
+
+    if ManualMouseButtonDown then
+        ReactionElapsed = nil
         LastTargetPlayer = nil
         return
     end
@@ -1423,74 +1245,54 @@ local function UpdateTriggerbot()
     local target = FindTarget()
 
     if target then
-        CancelRelease()
-
-        if MouseButtonPressed then
-            LastTargetPlayer = target.Player
-            return
+        if ReactionElapsed == nil then
+            ReactionElapsed = 0
+            PressStartTime = -1
+        else
+            ReactionElapsed = ReactionElapsed + deltaTime
         end
-
-        if LastTargetPlayer ~= target.Player then
-            PendingShotToken += 1
-            local token = PendingShotToken
-            local player = target.Player
-            local delayTime = Settings.ReactionDelay
-
-            task.spawn(function()
-                if delayTime > 0 then
-                    task.wait(delayTime)
-                end
-
-                if token ~= PendingShotToken then
-                    return
-                end
-
-                if not Settings.Enabled or MouseButtonPressed then
-                    return
-                end
-
-                if Settings.RightClickOnly and not ActivationHeld then
-                    return
-                end
-
-                local latestTarget = FindTarget()
-                if latestTarget and latestTarget.Player == player then
-                    PressMouseButton()
-                end
-            end)
-        end
-
-        LastTargetPlayer = target.Player
-        return
+    else
+        ReactionElapsed = nil
     end
 
-    CancelPendingShot()
-    LastTargetPlayer = nil
+    local now = os.clock()
 
-    if MouseButtonPressed and not ManualMouseButtonDown then
-        ScheduleRelease()
+    -- 短い押下を終えたら離す
+    if MouseButtonPressed and (now - PressStartTime) >= PRESS_DURATION then
+        ReleaseMouseButton()
+    end
+
+    -- 新規クリック発火（クールダウン経過 & ターゲット存在 & リアクション経過）
+    if target
+        and ReactionElapsed ~= nil
+        and ReactionElapsed >= Settings.ReactionDelay
+        and not MouseButtonPressed
+        and (now - PressStartTime) >= Settings.ReleaseDelay then
+        PressMouseButton()
+        PressStartTime = now
+        LastTargetPlayer = target.Player
+    end
+
+    if DEBUG then
+        DebugTick = DebugTick + deltaTime
+        if DebugTick >= 1 then
+            DebugTick = 0
+            local name = target and target.Player.Name or nil
+            if name ~= DebugLastTargetName then
+                Log("target:", tostring(name), "reaction:", tostring(ReactionElapsed))
+                DebugLastTargetName = name
+            end
+        end
     end
 end
 
-RunService.RenderStepped:Connect(function()
-    -- Keep the manual state authoritative even if an input event is missed.
-    -- Our own synthetic click is excluded while SyntheticMouseButtonDown is true.
-    if not SyntheticMouseButtonDown then
-        local physicalDown = false
-
-        pcall(function()
-            physicalDown = UserInputService:IsMouseButtonPressed(
-                Enum.UserInputType.MouseButton1
-            )
-        end)
-
-        if physicalDown then
-            ManualMouseButtonDown = true
-        end
-    end
-
-    UpdateTriggerbot()
+RunService.RenderStepped:Connect(function(deltaTime)
+    UpdateTriggerbot(deltaTime)
 end)
+
+-- =========================================================================
+-- パネルドラッグ
+-- =========================================================================
 
 local DraggingPanel = false
 local DragStart = nil
@@ -1505,17 +1307,9 @@ Header.InputBegan:Connect(function(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-    if not DraggingPanel then
-        return
-    end
-
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement then
-        return
-    end
-
-    if not DragStart or not PanelStart then
-        return
-    end
+    if not DraggingPanel then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+    if not DragStart or not PanelStart then return end
 
     local delta = input.Position - DragStart
     SetPanelPosition(UDim2.new(
@@ -1534,6 +1328,10 @@ UserInputService.InputEnded:Connect(function(input)
         PanelStart = nil
     end
 end)
+
+-- =========================================================================
+-- パネル表示アニメーション
+-- =========================================================================
 
 local SilentVisible = not Settings.SilentExecute
 local AnimatingVisibility = false
@@ -1584,43 +1382,19 @@ local function SetPanelTransparency(hidden, duration)
             local goal = {}
 
             if hidden then
-                if entry.BackgroundTransparency ~= nil then
-                    goal.BackgroundTransparency = 1
-                end
-                if entry.TextTransparency ~= nil then
-                    goal.TextTransparency = 1
-                end
-                if entry.TextStrokeTransparency ~= nil then
-                    goal.TextStrokeTransparency = 1
-                end
-                if entry.ImageTransparency ~= nil then
-                    goal.ImageTransparency = 1
-                end
-                if entry.ScrollBarImageTransparency ~= nil then
-                    goal.ScrollBarImageTransparency = 1
-                end
-                if entry.Transparency ~= nil then
-                    goal.Transparency = 1
-                end
+                if entry.BackgroundTransparency ~= nil then goal.BackgroundTransparency = 1 end
+                if entry.TextTransparency ~= nil then goal.TextTransparency = 1 end
+                if entry.TextStrokeTransparency ~= nil then goal.TextStrokeTransparency = 1 end
+                if entry.ImageTransparency ~= nil then goal.ImageTransparency = 1 end
+                if entry.ScrollBarImageTransparency ~= nil then goal.ScrollBarImageTransparency = 1 end
+                if entry.Transparency ~= nil then goal.Transparency = 1 end
             else
-                if entry.BackgroundTransparency ~= nil then
-                    goal.BackgroundTransparency = entry.BackgroundTransparency
-                end
-                if entry.TextTransparency ~= nil then
-                    goal.TextTransparency = entry.TextTransparency
-                end
-                if entry.TextStrokeTransparency ~= nil then
-                    goal.TextStrokeTransparency = entry.TextStrokeTransparency
-                end
-                if entry.ImageTransparency ~= nil then
-                    goal.ImageTransparency = entry.ImageTransparency
-                end
-                if entry.ScrollBarImageTransparency ~= nil then
-                    goal.ScrollBarImageTransparency = entry.ScrollBarImageTransparency
-                end
-                if entry.Transparency ~= nil then
-                    goal.Transparency = entry.Transparency
-                end
+                if entry.BackgroundTransparency ~= nil then goal.BackgroundTransparency = entry.BackgroundTransparency end
+                if entry.TextTransparency ~= nil then goal.TextTransparency = entry.TextTransparency end
+                if entry.TextStrokeTransparency ~= nil then goal.TextStrokeTransparency = entry.TextStrokeTransparency end
+                if entry.ImageTransparency ~= nil then goal.ImageTransparency = entry.ImageTransparency end
+                if entry.ScrollBarImageTransparency ~= nil then goal.ScrollBarImageTransparency = entry.ScrollBarImageTransparency end
+                if entry.Transparency ~= nil then goal.Transparency = entry.Transparency end
             end
 
             if next(goal) then
@@ -1631,29 +1405,20 @@ local function SetPanelTransparency(hidden, duration)
 end
 
 local function ToggleMenu()
-    if AnimatingVisibility then
-        return
-    end
-
+    if AnimatingVisibility then return end
     AnimatingVisibility = true
     SilentVisible = not SilentVisible
 
     if SilentVisible then
         Panel.Visible = true
-
         local hiddenStart = UDim2.new(
-            PanelPosition.X.Scale,
-            PanelPosition.X.Offset,
-            PanelPosition.Y.Scale,
-            PanelPosition.Y.Offset + 8
+            PanelPosition.X.Scale, PanelPosition.X.Offset,
+            PanelPosition.Y.Scale, PanelPosition.Y.Offset + 8
         )
-
         SetPanelPosition(hiddenStart)
         SetPanelTransparency(true, 0)
         SetPanelTransparency(false, 0.16)
-        Tween(Panel, 0.16, {
-            Position = PanelPosition
-        })
+        Tween(Panel, 0.16, { Position = PanelPosition })
 
         task.delay(0.18, function()
             if SilentVisible then
@@ -1665,17 +1430,11 @@ local function ToggleMenu()
     else
         SavePanelVisualState()
         SetPanelTransparency(true, 0.14)
-
         local hiddenPosition = UDim2.new(
-            PanelPosition.X.Scale,
-            PanelPosition.X.Offset,
-            PanelPosition.Y.Scale,
-            PanelPosition.Y.Offset + 6
+            PanelPosition.X.Scale, PanelPosition.X.Offset,
+            PanelPosition.Y.Scale, PanelPosition.Y.Offset + 6
         )
-
-        Tween(Panel, 0.14, {
-            Position = hiddenPosition
-        })
+        Tween(Panel, 0.14, { Position = hiddenPosition })
 
         task.delay(0.15, function()
             if not SilentVisible then
@@ -1688,6 +1447,10 @@ local function ToggleMenu()
     end
 end
 
+-- =========================================================================
+-- 入力ハンドラ
+-- =========================================================================
+
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if ActiveCapture then
         CompleteKeyCapture(input)
@@ -1698,19 +1461,29 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 
     if InputMatches(input, Settings.ActivationKey) and not overGui and not gameProcessed then
         ActivationHeld = true
+        Log("ActivationHeld = true")
     end
 
-    if InputMatches(input, Settings.MenuKey) and not overGui and not gameProcessed then
-        ToggleMenu()
-        return
+    if InputMatches(input, Settings.MenuKey) then
+        local isMouseKey = input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.MouseButton2
+            or input.UserInputType == Enum.UserInputType.MouseButton3
+
+        if not (isMouseKey and overGui) then
+            ToggleMenu()
+            return
+        end
     end
 end)
 
 UserInputService.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        -- Ignore the InputBegan generated by our own VirtualInputManager call.
-        if not SyntheticMouseButtonDown then
+        if not PendingSynthetic then
             ManualMouseButtonDown = true
+            -- ユーザーがクリックした瞬間、合成押下中なら一旦離してゲームに通知を通す
+            if MouseButtonPressed then
+                ReleaseMouseButton()
+            end
         end
     end
 end)
@@ -1718,18 +1491,20 @@ end)
 UserInputService.InputEnded:Connect(function(input)
     if InputMatches(input, Settings.ActivationKey) then
         ActivationHeld = false
+        Log("ActivationHeld = false")
 
         if Settings.RightClickOnly then
-            CancelPendingShot()
-            CancelRelease()
+            ReactionElapsed = nil
+            ReleaseRemaining = 0
             ReleaseMouseButton()
             LastTargetPlayer = nil
         end
     end
 
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        -- An actual physical release always ends the manual hold state.
-        ManualMouseButtonDown = false
+        if not PendingSynthetic then
+            ManualMouseButtonDown = false
+        end
     end
 end)
 
@@ -1740,8 +1515,8 @@ end)
 LocalPlayer.CharacterAdded:Connect(function()
     task.wait(0.5)
     Camera = workspace.CurrentCamera
-    CancelPendingShot()
-    CancelRelease()
+    ReactionElapsed = nil
+    ReleaseRemaining = 0
     if not ManualMouseButtonDown then
         ReleaseMouseButton()
     end
@@ -1752,10 +1527,14 @@ end)
 Players.PlayerRemoving:Connect(function(player)
     if LastTargetPlayer == player then
         LastTargetPlayer = nil
-        CancelPendingShot()
-        CancelRelease()
+        ReactionElapsed = nil
+        ReleaseRemaining = 0
     end
 end)
+
+-- =========================================================================
+-- 初期化
+-- =========================================================================
 
 if Settings.SilentExecute then
     Panel.Visible = false
@@ -1766,6 +1545,10 @@ end
 
 SavePanelVisualState()
 KeepGuiAlive()
+
+pcall(function()
+    RunService:UnbindFromRenderStep("TB_Controller")
+end)
 
 RunService:BindToRenderStep(
     "TB_Controller",
@@ -1778,3 +1561,5 @@ RunService:BindToRenderStep(
 if Settings.AutoExecute then
     QueueAutoExecute()
 end
+
+Log("loaded. InternalShooter =", tostring(InternalShooter ~= nil))
