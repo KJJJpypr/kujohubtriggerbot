@@ -6,14 +6,14 @@ local GUI_DISPLAY_ORDER = 2147483647
 local DEBUG = true
 
 local Settings = {
-    Enabled = true,
-    RightClickOnly = true,
-    AutoExecute = true,
-    SilentExecute = true,
+    Enabled = false,
+    RightClickOnly = false,
+    AutoExecute = false,
+    SilentExecute = false,
     Head = true,
-    Torso = false,
+    Torso = true,
     Legs = false,
-    ReactionDelay = 0.01,
+    ReactionDelay = 0.10,
     ReleaseDelay = 0.10,
     MenuKey = "RightControl",
     ActivationKey = "MouseButton2"
@@ -115,6 +115,123 @@ local function IsValidInputName(name)
 
     return ok and keyCode ~= nil
 end
+
+-- =========================================================================
+-- Config Save / Load
+-- =========================================================================
+
+local CONFIG_FILE = "TBUI_Config.json"
+
+local function ConfigLoad()
+    if type(readfile) ~= "function" then
+        Log("Config: readfile unavailable, using defaults")
+        return false
+    end
+
+    if type(isfile) == "function" then
+        local checkOk, exists = pcall(isfile, CONFIG_FILE)
+        if not checkOk or not exists then
+            Log("Config: file does not exist, using defaults")
+            return false
+        end
+    end
+
+    local readOk, contents = pcall(readfile, CONFIG_FILE)
+    if not readOk then
+        Log("Config: readfile failed ->", tostring(contents))
+        return false
+    end
+
+    if type(contents) ~= "string" or contents == "" then
+        Log("Config: file empty, using defaults")
+        return false
+    end
+
+    local decodeOk, data = pcall(function()
+        return HttpService:JSONDecode(contents)
+    end)
+
+    if not decodeOk or type(data) ~= "table" then
+        Log("Config: JSON decode failed, using defaults")
+        return false
+    end
+
+    local booleanKeys = {
+        "Enabled", "RightClickOnly", "AutoExecute", "SilentExecute",
+        "Head", "Torso", "Legs"
+    }
+
+    for _, key in ipairs(booleanKeys) do
+        if type(data[key]) == "boolean" then
+            Settings[key] = data[key]
+        end
+    end
+
+    if type(data.ReactionDelay) == "number" then
+        Settings.ReactionDelay = math.clamp(data.ReactionDelay, 0, 1)
+    end
+
+    if type(data.ReleaseDelay) == "number" then
+        Settings.ReleaseDelay = math.clamp(data.ReleaseDelay, 0, 1)
+    end
+
+    if IsValidInputName(data.MenuKey) then
+        Settings.MenuKey = data.MenuKey
+    end
+
+    if IsValidInputName(data.ActivationKey) then
+        Settings.ActivationKey = data.ActivationKey
+    end
+
+    Log("Config: loaded successfully")
+    return true
+end
+
+local function ConfigSave()
+    if type(writefile) ~= "function" then
+        Log("Config: writefile unavailable, cannot save")
+        return false
+    end
+
+    local data = {
+        Enabled = Settings.Enabled,
+        RightClickOnly = Settings.RightClickOnly,
+        AutoExecute = Settings.AutoExecute,
+        SilentExecute = Settings.SilentExecute,
+        Head = Settings.Head,
+        Torso = Settings.Torso,
+        Legs = Settings.Legs,
+        ReactionDelay = Settings.ReactionDelay,
+        ReleaseDelay = Settings.ReleaseDelay,
+        MenuKey = Settings.MenuKey,
+        ActivationKey = Settings.ActivationKey
+    }
+
+    local encodeOk, encoded = pcall(function()
+        return HttpService:JSONEncode(data)
+    end)
+
+    if not encodeOk or type(encoded) ~= "string" then
+        Log("Config: JSON encode failed ->", tostring(encoded))
+        return false
+    end
+
+    local writeOk, writeErr = pcall(writefile, CONFIG_FILE, encoded)
+    if not writeOk then
+        Log("Config: writefile failed ->", tostring(writeErr))
+        return false
+    end
+
+    Log("Config: saved successfully")
+    return true
+end
+
+-- 起動時に読み込み（GUI生成より前に実行すること）
+ConfigLoad()
+
+-- =========================================================================
+-- Input utilities
+-- =========================================================================
 
 local function InputToName(input)
     if input.UserInputType == Enum.UserInputType.Keyboard then
@@ -604,6 +721,8 @@ local function CreateToggle(label, y, settingKey)
         if settingKey == "AutoExecute" and Settings.AutoExecute then
             QueueAutoExecute()
         end
+
+        ConfigSave()
     end)
 
     ToggleRefreshers[settingKey] = Refresh
@@ -654,6 +773,8 @@ local function CompleteKeyCapture(input)
     capture.button.Text = PrettyInputName(name)
     capture.button.TextColor3 = C.White
     capture.button.BackgroundColor3 = C.Panel
+
+    ConfigSave()
 
     return true
 end
@@ -834,6 +955,7 @@ local function CreateTargetToggle(label, x, settingKey)
     button.MouseButton1Click:Connect(function()
         Settings[settingKey] = not Settings[settingKey]
         Refresh(false)
+        ConfigSave()
     end)
 
     ToggleRefreshers[settingKey] = Refresh
@@ -941,6 +1063,9 @@ local function CreateSlider(label, y, settingKey)
 
     UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if dragging then
+                ConfigSave()
+            end
             dragging = false
         end
     end)
